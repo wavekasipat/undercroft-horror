@@ -1,61 +1,65 @@
-// Every tuning number and colour in one place. The playfield is a fixed 1280x720 logical area;
-// the renderer scales it to the window, so no rule below depends on the screen size.
+// config.js — every tuning constant and the palette in one place.
 
-export const FIELD = { width: 1280, height: 720, groundY: 664 };
+export const TILE = 32;               // world pixels per tile
+export const MAP_W = 48;              // map width in tiles
+export const MAP_H = 36;              // map height in tiles
+export const VIEW_W = 1280;           // viewport pixels
+export const VIEW_H = 800;
 
-/** The simulation's fixed step, in seconds: 60 updates a second whatever the display's rate. */
-export const STEP = 1 / 60;
-
-export const PLAYER = {
-  width: 72,
-  height: 24,
-  speed: 560,
-  invulnerable: 1.5,
-};
-
-export const LIVES = 3;
-
-export const BLOCK = {
-  minWidth: 40,
-  maxWidth: 110,
-  height: 36,
-  speed: 240,
-  speedPerLevel: 30,
-  speedJitter: 90,
-  interval: 0.55,
-  intervalScale: 0.88,
-  minInterval: 0.14,
-  dodgePoints: 1,
-};
-
-export const COIN = {
-  size: 24,
-  speed: 190,
-  speedPerLevel: 14,
-  interval: 1.4,
-  intervalJitter: 0.8,
-  points: 10,
-};
-
-/** Seconds of play per level, and the last level: speeds and spawn rates stop growing there. */
-export const LEVEL = { seconds: 12, max: 12 };
-
-/** How many falling things can exist at once; the pool is allocated once, at boot. */
-export const POOL_SIZE = 64;
-
+// The palette: dark blue-black, one amber accent, pale greys for the thing.
 export const PALETTE = {
-  backdrop: '#11141b',
-  sky: '#1b1f2a',
-  ground: '#2a3040',
-  player: '#4fc3f7',
-  block: '#e5534b',
-  coin: '#f2c94c',
-  panel: '#252b38',
-  text: '#eef1f5',
-  muted: '#8b93a3',
+  void:        '#030407',   // page / full darkness
+  floorDeep:   '#0a0c10',
+  floorLit:    '#2a2620',   // warm floor under the beam
+  wallDeep:    '#101318',
+  wallFace:    '#1c2027',
+  wallEdge:    '#3a4250',
+  amber:       '#ffb454',   // torch light, UI
+  amberHot:    '#ffe3ae',   // beam core
+  amberDeep:   '#7a4d1c',   // falloff
+  bone:        '#c9d4dd',   // creature silhouette
+  eye:         '#e8f1f4',   // eye glint
+  blood:       '#8c2f2f',   // hurt pulse only
+  text:        '#e8d9b8',
+  textDim:     '#8a8371',
 };
 
-export const FONT = 'system-ui, -apple-system, "Segoe UI", sans-serif';
+export const TUNING = {
+  playerRadius: 11,
+  playerWalk: 132,        // px/s
+  playerSneak: 78,
+  playerAccel: 900,
+  torchRange: 258,        // px, cone length
+  torchHalfAngle: 0.48,   // radians each side of aim
+  torchDrainPerSec: 1.8,  // battery %/s with torch on
+  torchFlicker: 0.08,
+  ambientGlow: 46,        // px radius of the player's own faint glow
+  batteryPickup: 35,
+  batteryCount: 5,
+  fuseCount: 3,
+  hpMax: 3,
+  invulnSec: 2.0,
+  hitKnockback: 190,
+  creatureBaseSpeed: 62,
+  creatureSpeedPerFuse: 14,
+  creatureFearRate: 0.55,   // fear/sec while held in the beam
+  creatureFearDecay: 0.25,
+  creatureRecoilSec: 2.4,
+  creatureRecoilShrink: 0.55, // recoil time lost per fuse collected
+  creatureTouchRange: 20,
+  creatureRelocDist: 26 * TILE,
+  creatureRelocSec: 12,
+  noiseWalk: 5.5 * TILE,    // noise radius the creature hears
+  noiseSneak: 1.8 * TILE,
+  heartbeatNear: 3.0 * TILE,
+  heartbeatFar: 14 * TILE,
+  interactionRange: 1.35 * TILE,
+};
 
-/** Where the best score is kept between visits (this browser only). */
-export const BEST_KEY = 'block-dodger.best';
+// Creature escalation stages: the fear it feels melts as the player gets closer to leaving.
+export const ESCALATION = [
+  { at: 0, speedMul: 1.00, recoilMul: 1.00, huntMul: 1.00 },
+  { at: 1, speedMul: 1.22, recoilMul: 0.72, huntMul: 1.25 },
+  { at: 2, speedMul: 1.45, recoilMul: 0.50, huntMul: 1.55 },
+  { at: 3, speedMul: 1.70, recoilMul: 0.33, huntMul: 1.90 },
+];
