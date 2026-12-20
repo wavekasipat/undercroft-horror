@@ -12,6 +12,11 @@ export function applyShot(game, name) {
   return true;
 }
 
+// The camera zoom a shot asks for (the staged frames fill the frame with the beam).
+export function shotZoom(name) {
+  return (SHOTS[name] && SHOTS[name].zoom) ?? 1;
+}
+
 function placePlayerAt(game, tx, ty, aim) {
   const { player } = game;
   player.x = tx * TILE + TILE / 2;
@@ -62,9 +67,11 @@ const SHOTS = {
     make(game) { /* attract mode draws over a dark frame */ },
   },
 
-  // Cover frame: the largest room, torch on, the thing half-lit in the beam.
+  // Cover frame: the largest room, torch on, the thing half-lit in the beam. The camera
+  // leans in (zoom 2.4) so the beam, the half-seen thing and the props fill the frame.
   play: {
     state: 'playing',
+    zoom: 2.4,
     make(game) {
       const { world, player, creature, pickups } = game;
       // The biggest room gives the most props and the longest sightline.
@@ -105,9 +112,11 @@ const SHOTS = {
     },
   },
 
-  // The stalk frame: torch off, only its eyes hold the dark.
+  // The stalk frame: torch off, the thing holds the dark just past the player's glow —
+  // its eyes and the edge of its silhouette are all the dark gives up. Zoomed close.
   stalk: {
     state: 'playing',
+    zoom: 2.6,
     make(game) {
       const { player, creature } = game;
       const room = game.world.rooms.reduce((a, b) => (b.w * b.h > a.w * a.h ? b : a));
@@ -119,8 +128,9 @@ const SHOTS = {
       game.fusesCarried = 1;
       game.elapsed = 141;
       const open = openDistance(game.world, player.x, player.y, aim, 5.5 * TILE);
-      creature.x = player.x + Math.cos(aim) * Math.max(open - 24, 60);
-      creature.y = player.y + Math.sin(aim) * Math.max(open - 24, 60);
+      const stalkAngle = aim + 0.16;   // just off the line of sight: half-seen, not shown
+      creature.x = player.x + Math.cos(stalkAngle) * Math.max(open * 0.62, 84);
+      creature.y = player.y + Math.sin(stalkAngle) * Math.max(open * 0.62, 84);
       creature.state = 'hunt';
       creature.blink = 2;   // eyes open for the frame
     },

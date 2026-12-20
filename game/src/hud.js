@@ -57,6 +57,26 @@ export function drawHud(ctx, game) {
     ctx.fillText(`[E] ${target.label}`, VIEW_W / 2, VIEW_H - 92);
   }
 
+  // Warden proximity, bottom center: how close the dark is, from the heartbeat's own measure.
+  const dist = Math.hypot(game.creature.x - player.x, game.creature.y - player.y);
+  const near = TUNING.heartbeatNear, far = TUNING.heartbeatFar;
+  const prox = 1 - Math.min(1, Math.max(0, (dist - near) / (far - near)));
+  const wx = VIEW_W / 2 - 74, wy = VIEW_H - 56, ww = 148, wh = 10;
+  ctx.fillStyle = 'rgba(6, 8, 11, 0.85)';
+  ctx.fillRect(wx - 2, wy - 2, ww + 4, wh + 4);
+  ctx.strokeStyle = prox > 0.66 ? 'rgba(140, 47, 47, 0.8)' : 'rgba(255, 180, 84, 0.4)';
+  ctx.strokeRect(wx - 2.5, wy - 2.5, ww + 5, wh + 5);
+  for (let i = 0; i < 12; i++) {
+    const seg = (i + 1) / 12;
+    const on = prox > 0 && seg <= prox;
+    ctx.fillStyle = on ? (seg > 0.72 ? PALETTE.blood : PALETTE.amber) : 'rgba(60, 55, 40, 0.5)';
+    ctx.fillRect(wx + 2 + i * (ww - 4) / 12, wy + 2, (ww - 4) / 12 - 2, wh - 4);
+  }
+  ctx.font = 'bold 12px "Courier New", monospace';
+  ctx.textAlign = 'center';
+  ctx.fillStyle = prox > 0.66 ? '#c96a5a' : PALETTE.textDim;
+  ctx.fillText(prox > 0.9 ? 'WARDEN - HERE' : prox > 0.66 ? 'WARDEN - CLOSE' : 'WARDEN', VIEW_W / 2, wy - 8);
+
   // Sneak whisper.
   if (player.sneaking) {
     ctx.textAlign = 'center';

@@ -20,30 +20,41 @@ export class Renderer {
   }
 
   // One frame: static world slice, entities, darkness pass, warm beam wash, vignette, grain.
+  // A camera zoom (S) tightens the frame: the world slice covers a smaller window and every
+  // world-space layer is scaled by S, screen-space layers (light sheet, vignette, grain) are not.
   drawFrame(ctx, game, tNow) {
     const { player, creature, pickups } = game;
-    if (!game.camera) game.camera = { x: player.x - VIEW_W / 2, y: player.y - VIEW_H / 2 };
+    if (!game.camera) game.camera = { x: player.x - VIEW_W / 2, y: player.y - VIEW_H / 2, zoom: 1 };
+    const S = game.camera.zoom ?? 1;
     const camera = game.camera;
     const camX = Math.round(camera.x), camY = Math.round(camera.y);
 
     ctx.fillStyle = PALETTE.void;
     ctx.fillRect(0, 0, VIEW_W, VIEW_H);
-    ctx.drawImage(this.worldCanvas, camX, camY, VIEW_W, VIEW_H, 0, 0, VIEW_W, VIEW_H);
+    ctx.drawImage(this.worldCanvas, camX, camY, VIEW_W / S, VIEW_H / S, 0, 0, VIEW_W, VIEW_H);
 
+    ctx.save();
+    ctx.scale(S, S);
     pickups.drawGlints(ctx, camX, camY, tNow, player);
     creature.draw(ctx, camX, camY, game, tNow);
     player.draw(ctx, camX, camY, tNow);
+    ctx.restore();
 
     this.drawDarkness(ctx, game, camX, camY, tNow);
+    ctx.save();
+    ctx.scale(S, S);
     creature.drawEyes(ctx, camX, camY, game);   // emissive: over the darkness, never under it
+    ctx.restore();
     drawVignette(ctx, game);
     drawGrain(ctx, this.grainTile, tNow);
   }
 
   // The darkness sheet with holes cut for every light, clipped to what walls allow.
+  // Screen space: every world offset and radius is scaled by the camera zoom S.
   drawDarkness(ctx, game, camX, camY, tNow) {
     const lc = this.lightCtx;
     const { player, creature, pickups } = game;
+    const S = game.camera.zoom ?? 1;
     lc.globalCompositeOperation = 'source-over';
     lc.clearRect(0, 0, VIEW_W, VIEW_H);
     lc.fillStyle = 'rgba(10, 13, 22, 0.925)';
@@ -53,29 +64,29 @@ export class Renderer {
     const visPoly = computeVisibility(this.world.walls, player.x, player.y, TUNING.torchRange + TUNING.ambientGlow);
     lc.save();
     lc.beginPath();
-    polyToPath(lc, visPoly, camX, camY);
+    polyToPath(lc, visPoly, camX, camY, S);
     lc.clip();
 
     // The player's own faint glow, always.
-    punchRadial(lc, player.x - camX, player.y - camY, TUNING.ambientGlow, 0.75);
+    punchRadial(lc, (player.x - camX) * S, (player.y - camY) * S, TUNING.ambientGlow * S, 0.75);
 
     if (player.torchOn && player.battery > 0) {
       const flicker = 1 - TUNING.torchFlicker * this.flickerNoise(tNow * 13.7);
       const range = TUNING.torchRange * flicker;
       const half = TUNING.torchHalfAngle * (0.96 + 0.04 * this.flickerNoise(tNow * 7.3 + 40));
-      punchCone(lc, player.x - camX, player.y - camY, player.aim, half, range);
+      punchCone(lc, (player.x - camX) * S, (player.y - camY) * S, player.aim, half, range * S);
     }
     lc.restore();
 
     // Emissive dots: eyes catch light even in the black; pickups hum faintly.
     for (const glint of creature.eyeGlints(player, tNow)) {
-      punchRadial(lc, glint.x - camX, glint.y - camY, glint.radius, glint.alpha);
+      punchRadial(lc, (glint.x - camX) * S, (glint.y - camY) * S, glint.radius * S, glint.alpha);
     }
     for (const glow of pickups.emissiveGlows(tNow)) {
-      punchRadial(lc, glow.x - camX, glow.y - camY, glow.radius, glow.alpha);
+      punchRadial(lc, (glow.x - camX) * S, (glow.y - camY) * S, glow.radius * S, glow.alpha);
     }
     if (game.state === 'escaped' || game.pickups.breaker.powered) {
-      punchRadial(lc, game.pickups.breaker.x - camX, game.pickups.breaker.y - camY, 90, 0.5);
+      punchRadial(lc, (game.pickups.breaker.x - camX) * S, (game.pickups.breaker.y - camY) * S, 90 * S, 0.5);
     }
 
     ctx.drawImage(this.lightCanvas, 0, 0);
@@ -86,18 +97,18 @@ export class Renderer {
       const range = TUNING.torchRange * flicker;
       ctx.save();
       ctx.beginPath();
-      polyToPath(ctx, visPoly, camX, camY);
+      polyToPath(ctx, visPoly, camX, camY, S);
       ctx.clip();
       ctx.globalCompositeOperation = 'lighter';
-      const wx = player.x - camX, wy = player.y - camY;
-      const grad = ctx.createRadialGradient(wx, wy, 12, wx, wy, range);
+      const wx = (player.x - camX) * S, wy = (player.y - camY) * S;
+      const grad = ctx.createRadialGradient(wx, wy, 12 * S, wx, wy, range * S);
       grad.addColorStop(0, 'rgba(255, 190, 110, 0.30)');
       grad.addColorStop(0.45, 'rgba(255, 165, 70, 0.16)');
       grad.addColorStop(1, 'rgba(120, 70, 20, 0)');
       ctx.fillStyle = grad;
       ctx.beginPath();
       ctx.moveTo(wx, wy);
-      ctx.arc(wx, wy, range, player.aim - TUNING.torchHalfAngle, player.aim + TUNING.torchHalfAngle);
+      ctx.arc(wx, wy, range * S, player.aim - TUNING.torchHalfAngle, player.aim + TUNING.torchHalfAngle);
       ctx.closePath();
       ctx.fill();
       ctx.globalCompositeOperation = 'source-over';
@@ -106,10 +117,10 @@ export class Renderer {
   }
 }
 
-function polyToPath(ctx, points, camX, camY) {
+function polyToPath(ctx, points, camX, camY, s = 1) {
   if (!points.length) return;
-  ctx.moveTo(points[0][0] - camX, points[0][1] - camY);
-  for (let i = 1; i < points.length; i++) ctx.lineTo(points[i][0] - camX, points[i][1] - camY);
+  ctx.moveTo((points[0][0] - camX) * s, (points[0][1] - camY) * s);
+  for (let i = 1; i < points.length; i++) ctx.lineTo((points[i][0] - camX) * s, (points[i][1] - camY) * s);
   ctx.closePath();
 }
 

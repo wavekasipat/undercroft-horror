@@ -9,7 +9,7 @@ import { Pickups } from './pickups.js';
 import { GameAudio } from './audio.js';
 import { drawHud } from './hud.js';
 import { drawTitle, drawDeath, drawEscape } from './screens.js';
-import { applyShot } from './shots.js';
+import { applyShot, shotZoom } from './shots.js';
 
 class Game {
   constructor(seed) {
@@ -144,20 +144,23 @@ function begin() {
   game.state = 'playing';
 }
 
-// Camera: follows the courier, leans toward the mouse, kicks when hurt.
+// Camera: follows the courier, leans toward the mouse, kicks when hurt. A staged shot may
+// zoom (camera.zoom): the visible window then covers VIEW/zoom world pixels.
 function updateCamera(dt) {
+  const zoom = (game.camera && game.camera.zoom) ?? 1;
+  const vw = VIEW_W / zoom, vh = VIEW_H / zoom;
   // In a staged shot the frame leans toward where the torch points.
-  const lookAhead = game.shotMode ? 150 : 0;
+  const lookAhead = game.shotMode ? Math.min(130, vw * 0.18) : 0;
   const aimX = game.shotMode ? Math.cos(game.player.aim) * lookAhead : 0;
   const aimY = game.shotMode ? Math.sin(game.player.aim) * lookAhead : 0;
   const targetX = game.player.x + aimX + (input.mouse.x - VIEW_W / 2) * 0.08;
   const targetY = game.player.y + aimY + (input.mouse.y - VIEW_H / 2) * 0.08;
-  if (!game.camera) game.camera = { x: targetX - VIEW_W / 2, y: targetY - VIEW_H / 2 };
-  game.camera.x += (targetX - VIEW_W / 2 - game.camera.x) * Math.min(1, 6 * dt);
-  game.camera.y += (targetY - VIEW_H / 2 - game.camera.y) * Math.min(1, 6 * dt);
+  if (!game.camera) game.camera = { x: targetX - vw / 2, y: targetY - vh / 2, zoom };
+  game.camera.x += (targetX - vw / 2 - game.camera.x) * Math.min(1, 6 * dt);
+  game.camera.y += (targetY - vh / 2 - game.camera.y) * Math.min(1, 6 * dt);
   const cam = game.camera;
-  cam.x = Math.max(0, Math.min(game.world.cols * TILE - VIEW_W, cam.x));
-  cam.y = Math.max(0, Math.min(game.world.rows * TILE - VIEW_H, cam.y));
+  cam.x = Math.max(0, Math.min(game.world.cols * TILE - vw, cam.x));
+  cam.y = Math.max(0, Math.min(game.world.rows * TILE - vh, cam.y));
   if (game.shake > 0) {
     cam.x += (Math.random() - 0.5) * 10 * game.shake;
     cam.y += (Math.random() - 0.5) * 10 * game.shake;
@@ -171,6 +174,12 @@ if (shotParam) {
   if (ok) {
     started = true;
     game.shotMode = true;   // staged frames keep their composed aim; the mouse never overrides it
+    // Start the camera already zoomed and centered on the courier, so frame one is composed.
+    game.camera = {
+      x: game.player.x - VIEW_W / 2,
+      y: game.player.y - VIEW_H / 2,
+      zoom: shotZoom(shotParam),
+    };
   }
 }
 
