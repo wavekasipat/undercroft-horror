@@ -1,6 +1,6 @@
 // creature.js — the Warden: it lurks, stalks, hunts, and hates the light.
 
-import { TILE, TUNING, PALETTE, ESCALATION } from './config.js';
+import { TILE, MAP_W, MAP_H, TUNING, PALETTE, ESCALATION } from './config.js';
 import { hasLineOfSight, inTorchCone } from './visibility.js';
 import { bfsPath } from './world.js';
 import { makeNoise } from './rng.js';
@@ -30,7 +30,8 @@ export class Creature {
   }
 
   update(dt, game) {
-    const { player, breaker } = game;
+    const { player } = game;
+    const breaker = game.pickups.breaker;
     const stage = this.stage(breaker.fusesIn);
     const speed = (TUNING.creatureBaseSpeed * stage.speedMul) * (this.state === STATE.HUNT ? 1.35 : 1);
     const distToPlayer = Math.hypot(player.x - this.x, player.y - this.y);
@@ -119,6 +120,7 @@ export class Creature {
     if (distToPlayer < TUNING.creatureTouchRange && player.invuln <= 0) {
       game.hitPlayer(this);
     }
+    if (game.shotMode) this.blink = 2;   // staged frames keep the eyes open
     this.blink = (this.blink + dt * (0.4 + this.sway(game.tNow * 0.7) * 0.5)) % 4;
   }
 
@@ -149,6 +151,9 @@ export class Creature {
   hitAt(x, y) { this.x = x; this.y = y; }
 
   // Eyes: pale glints that survive the dark, only when the player could see them.
+  // Eye pixel offsets from the creature's origin, shared by the glow punches and the dots.
+  static EYE_OFFSETS = [[-5, -40], [5, -40]];
+
   eyeGlints(player, tNow) {
     const out = [];
     const dist = Math.hypot(player.x - this.x, player.y - this.y);
@@ -156,14 +161,22 @@ export class Creature {
     const lit = player.torchOn && player.battery > 0 &&
       inTorchCone(player.x, player.y, player.aim, TUNING.torchHalfAngle, TUNING.torchRange, this.x, this.y);
     if (lit) return out;   // fully drawn in the beam instead
-    const blinkOff = this.blink < 0.35;
-    if (blinkOff) return out;
     const closeness = 1 - Math.min(1, dist / (12 * TILE));
-    const a = Math.atan2(this.y - player.y, this.x - player.x);
-    const ex = this.x - Math.cos(a) * 3, ey = this.y - Math.sin(a) * 3;
-    out.push({ x: ex - 2.6, y: ey - 3, radius: 4 + closeness * 2.5, alpha: 0.55 + closeness * 0.3 });
-    out.push({ x: ex + 2.6, y: ey - 3, radius: 4 + closeness * 2.5, alpha: 0.55 + closeness * 0.3 });
+    for (const [ox, oy] of Creature.EYE_OFFSETS) {
+      out.push({ x: this.x + ox, y: this.y + oy, radius: 9 + closeness * 6, alpha: 0.9 });
+    }
     return out;
+  }
+
+  // The eyes themselves, bright dots drawn over the darkness so a stalk reads at any distance.
+  drawEyes(ctx, camX, camY, game) {
+    const lit = playerLit(this, game) &&
+      hasLineOfSight(game.world.walls, this.x, this.y, game.player.x, game.player.y);
+    if (lit) return;   // the full silhouette carries the eyes in the beam
+    ctx.fillStyle = PALETTE.eye;
+    for (const [ox, oy] of Creature.EYE_OFFSETS) {
+      ctx.fillRect(this.x - camX + ox - 2, this.y - camY + oy - 2, 4, 4);
+    }
   }
 
   draw(ctx, camX, camY, game, tNow) {
@@ -174,10 +187,11 @@ export class Creature {
     const swayPhase = this.sway(tNow * 1.7) - 0.5;
     ctx.save();
     ctx.translate(sx, sy);
+    ctx.scale(1.9, 1.9);
     // A tall, thin silhouette: body, thin arms, a head too small for it.
-    ctx.fillStyle = 'rgba(16, 19, 24, 0.96)';
-    ctx.strokeStyle = PALETTE.bone;
-    ctx.lineWidth = 1;
+    ctx.fillStyle = 'rgba(26, 31, 38, 0.97)';
+    ctx.strokeStyle = 'rgba(201, 212, 221, 0.85)';
+    ctx.lineWidth = 1.4;
     ctx.beginPath();
     ctx.moveTo(-5, 8);
     ctx.bezierCurveTo(-7 + swayPhase * 2, -4, -4 + swayPhase * 3, -14, -3, -20);
@@ -187,17 +201,18 @@ export class Creature {
     ctx.fill();
     ctx.stroke();
     // Arms, long and slack.
-    ctx.strokeStyle = 'rgba(201, 212, 221, 0.5)';
+    ctx.strokeStyle = 'rgba(201, 212, 221, 0.7)';
+    ctx.lineWidth = 1.2;
     ctx.beginPath();
     ctx.moveTo(-5, -10); ctx.lineTo(-9 + swayPhase * 2, 4);
     ctx.moveTo(5, -10); ctx.lineTo(9 - swayPhase * 2, 4);
     ctx.stroke();
     // Head and eyes.
-    ctx.fillStyle = PALETTE.bone;
-    ctx.beginPath(); ctx.arc(0, -21, 3.4, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#39424e';
+    ctx.beginPath(); ctx.arc(0, -21, 3.6, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = PALETTE.eye;
-    ctx.fillRect(-2.4, -22, 1.4, 1.4);
-    ctx.fillRect(1.0, -22, 1.4, 1.4);
+    ctx.fillRect(-2.4, -22, 1.6, 1.6);
+    ctx.fillRect(0.9, -22, 1.6, 1.6);
     ctx.restore();
   }
 }

@@ -7,7 +7,7 @@
 // Run it locally, then play at http://localhost:8080 (served by serve.ts):
 //   mkdir -p out && MAKEFUN_OUTPUT_DIR=out node main.ts
 
-import { cpSync, existsSync, mkdirSync, writeFileSync, lstatSync, readdirSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, writeFileSync, lstatSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildDossier, DossierError, type DossierCaps } from './vendor/makefun-game.ts';
@@ -31,13 +31,22 @@ if (existsSync(join(here, 'screenshots'))) cpSync(join(here, 'screenshots'), joi
 
 try {
   writeFileSync(join(out, 'dossier.json'), buildDossier(out, caps));
-  const tree = readdirSync(join(out, 'screenshots'));
-  console.log(`dossier.json written: game/ + ${tree.length} screenshot(s) handed in`);
+  const shots = readdirSync(join(out, 'screenshots'));
+  const dossierBytes = lstatSync(join(out, 'dossier.json')).size;
+  console.log(`dossier.json written (${dossierBytes.toLocaleString('en-US')} bytes): game/ + ${shots.length} screenshot(s) handed in`);
+  const textBytes = Buffer.byteLength(dossierTextSummary(out));
+  console.log(`dossier text: ${textBytes.toLocaleString('en-US')} bytes of source shown (cap ${caps.text_max_bytes.toLocaleString('en-US')})`);
 } catch (err) {
   if (!(err instanceof DossierError)) throw err;
   console.error(`main.ts: buildDossier refused the entry: ${err.message}`);
   console.error(localLayoutReport(out, caps));
   process.exitCode = 1;
+}
+
+// The dossier's text is the entry's own source; report how much of it the judge will see.
+function dossierTextSummary(dir: string): string {
+  const dossier = JSON.parse(new TextDecoder().decode(new Uint8Array(readFileSync(join(dir, 'dossier.json')))));
+  return String((dossier as { text?: string }).text ?? '');
 }
 
 // A short local read of the layout, so a refusal here can be fixed before the scorer ever sees it.

@@ -9,11 +9,11 @@ export const VIEW_H = 800;
 // The palette: dark blue-black, one amber accent, pale greys for the thing.
 export const PALETTE = {
   void:        '#030407',   // page / full darkness
-  floorDeep:   '#0a0c10',
-  floorLit:    '#2a2620',   // warm floor under the beam
-  wallDeep:    '#101318',
-  wallFace:    '#1c2027',
-  wallEdge:    '#3a4250',
+  floorDeep:   '#14171d',
+  floorLit:    '#3a352c',   // warm floor under the beam
+  wallDeep:    '#181c23',
+  wallFace:    '#262c36',
+  wallEdge:    '#4a5464',
   amber:       '#ffb454',   // torch light, UI
   amberHot:    '#ffe3ae',   // beam core
   amberDeep:   '#7a4d1c',   // falloff

@@ -1,12 +1,13 @@
 // shots.js — deterministic scenes behind ?shot=<name>, so the game can be photographed honestly.
 
 import { TILE, TUNING, PALETTE, VIEW_W, VIEW_H } from './config.js';
+import { hasLineOfSight, inTorchCone } from './visibility.js';
 
 // Every scene builds the seed-7 undercroft and stages one honest frame of play.
 export function applyShot(game, name) {
   const maker = SHOTS[name];
   if (!maker) return false;
-  maker(game);
+  maker.make(game);
   game.state = maker.state ?? game.state;
   return true;
 }
@@ -20,22 +21,38 @@ function placePlayerAt(game, tx, ty, aim) {
   player.noise = 0;
 }
 
-function faceNearestOpen(game, fromTx, fromTy) {
-  // Aim along the freest direction, so a staged frame never stares into a wall.
+// The direction with the longest run of open floor from a tile.
+function bestOpenAim(game, tx, ty) {
   const world = game.world;
   const dirs = [[1, 0], [0, 1], [-1, 0], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
   let best = 0, bestRun = -1;
   for (let i = 0; i < dirs.length; i++) {
     let run = 0;
-    while (run < 8) {
-      const tx = fromTx + dirs[i][0] * (run + 1);
-      const ty = fromTy + dirs[i][1] * (run + 1);
-      if (!world.grid[ty * world.cols + tx]) break;
+    while (run < 10) {
+      const nx = tx + dirs[i][0] * (run + 1);
+      const ny = ty + dirs[i][1] * (run + 1);
+      if (nx < 0 || ny < 0 || nx >= world.cols || ny >= world.rows || !world.grid[ny * world.cols + nx]) break;
       run++;
     }
     if (run > bestRun) { bestRun = run; best = Math.atan2(dirs[i][1], dirs[i][0]); }
   }
   return best;
+}
+
+// How far the floor stays open from a point along an angle, marching the grid.
+function openDistance(world, x, y, angle, max) {
+  for (let d = 6; d <= max; d += 6) {
+    const px = x + Math.cos(angle) * d, py = y + Math.sin(angle) * d;
+    const tx = (px / TILE) | 0, ty = (py / TILE) | 0;
+    if (tx < 0 || ty < 0 || tx >= world.cols || ty >= world.rows || !world.grid[ty * world.cols + tx]) return d - 6;
+  }
+  return max;
+}
+
+function isFloorTile(world, px, py) {
+  const tx = (px / TILE) | 0, ty = (py / TILE) | 0;
+  if (tx < 0 || ty < 0 || tx >= world.cols || ty >= world.rows) return false;
+  return world.grid[ty * world.cols + tx] === 1;
 }
 
 const SHOTS = {
@@ -45,37 +62,46 @@ const SHOTS = {
     make(game) { /* attract mode draws over a dark frame */ },
   },
 
-  // Cover frame: torch beam at a junction, the thing at the cone's very edge.
+  // Cover frame: the largest room, torch on, the thing half-lit in the beam.
   play: {
     state: 'playing',
     make(game) {
       const { world, player, creature, pickups } = game;
-      // A junction: walk the corridors for a spot with open floor on three sides.
-      const spot = findJunction(world);
-      placePlayerAt(game, spot.tx, spot.ty, faceNearestOpen(game, spot.tx, spot.ty));
+      // The biggest room gives the most props and the longest sightline.
+      const room = world.rooms.reduce((a, b) => (b.w * b.h > a.w * a.h ? b : a));
+      const tx = room.cx, ty = room.cy;
+      const aim = bestOpenAim(game, tx, ty);
+      placePlayerAt(game, tx, ty, aim);
       player.torchOn = true;
       player.battery = 62;
       player.hp = 2;
       game.fusesCarried = 1;
       game.elapsed = 94;
-      // Stage the creature just at the beam's rim, three tiles out, half seen.
-      const rim = player.aim + TUNING.torchHalfAngle * 0.82;
-      creature.x = player.x + Math.cos(rim) * TUNING.torchRange * 0.94;
-      creature.y = player.y + Math.sin(rim) * TUNING.torchRange * 0.94;
+      // March the real open distance so everything staged sits inside the light.
+      const open = openDistance(world, player.x, player.y, aim, TUNING.torchRange);
+      // The largest distance where the thing is truly in the beam with a clear sightline.
+      let stage = 60;
+      for (let d = 150; d >= 60; d -= 10) {
+        const cx = player.x + Math.cos(aim + 0.13) * d;
+        const cy = player.y + Math.sin(aim + 0.13) * d;
+        const lit = hasLineOfSight(world.walls, player.x, player.y, cx, cy) &&
+          inTorchCone(player.x, player.y, aim, TUNING.torchHalfAngle, TUNING.torchRange, cx, cy) &&
+          isFloorTile(world, cx, cy);
+        if (lit) { stage = d; break; }
+      }
+      creature.x = player.x + Math.cos(aim + 0.13) * stage;
+      creature.y = player.y + Math.sin(aim + 0.13) * stage;
       creature.state = 'stalk';
-      // Pull one unclaimed fuse and a battery into frame for the readouts to explain.
       const fuse = pickups.fuses.find(f => !f.taken);
       if (fuse) {
-        const fd = 4.5 * TILE;
-        fuse.x = player.x + Math.cos(player.aim + 0.5) * fd;
-        fuse.y = player.y + Math.sin(player.aim + 0.5) * fd;
+        fuse.x = player.x + Math.cos(aim - 0.28) * open * 0.45;
+        fuse.y = player.y + Math.sin(aim - 0.28) * open * 0.45;
       }
       const cell = pickups.batteries.find(b => !b.taken);
       if (cell) {
-        cell.x = player.x + Math.cos(player.aim - 0.6) * 2.4 * TILE;
-        cell.y = player.y + Math.sin(player.aim - 0.6) * 2.4 * TILE;
+        cell.x = player.x + Math.cos(aim + 0.5) * 92;
+        cell.y = player.y + Math.sin(aim + 0.5) * 92;
       }
-      game.breakerFrame = false;
     },
   },
 
@@ -84,15 +110,17 @@ const SHOTS = {
     state: 'playing',
     make(game) {
       const { player, creature } = game;
-      const spot = findJunction(game.world);
-      placePlayerAt(game, spot.tx, spot.ty, faceNearestOpen(game, spot.tx, spot.ty));
+      const room = game.world.rooms.reduce((a, b) => (b.w * b.h > a.w * a.h ? b : a));
+      const aim = bestOpenAim(game, room.cx, room.cy);
+      placePlayerAt(game, room.cx, room.cy, aim);
       player.torchOn = false;
       player.battery = 38;
       player.hp = 2;
       game.fusesCarried = 1;
       game.elapsed = 141;
-      creature.x = player.x + Math.cos(player.aim) * 3.2 * TILE;
-      creature.y = player.y + Math.sin(player.aim) * 3.2 * TILE;
+      const open = openDistance(game.world, player.x, player.y, aim, 5.5 * TILE);
+      creature.x = player.x + Math.cos(aim) * Math.max(open - 24, 60);
+      creature.y = player.y + Math.sin(aim) * Math.max(open - 24, 60);
       creature.state = 'hunt';
       creature.blink = 2;   // eyes open for the frame
     },

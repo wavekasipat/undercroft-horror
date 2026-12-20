@@ -77,6 +77,10 @@ const seed = seedParam ? (parseInt(seedParam, 10) || 7) : ((Math.random() * 1e9)
 const game = new Game(seed);
 game.state = 'title';
 window.__game = game;   // debugging handle; read-only in practice
+window.__mainLoaded = 'v3-camera-fix';
+window.addEventListener('error', (e) => {
+  (window.__errs = window.__errs || []).push(String(e.message) + ' @ ' + String(e.filename || '').split('/').pop() + ':' + e.lineno);
+});
 
 // Input: keys, mouse, the click that starts it all.
 const input = { up: false, down: false, left: false, right: false, sneak: false, aim: 0, mouse: { x: VIEW_W / 2, y: VIEW_H / 2 } };
@@ -142,9 +146,12 @@ function begin() {
 
 // Camera: follows the courier, leans toward the mouse, kicks when hurt.
 function updateCamera(dt) {
-  const lean = 0.55;
-  const targetX = game.player.x + (input.mouse.x - VIEW_W / 2) * 0.08;
-  const targetY = game.player.y + (input.mouse.y - VIEW_H / 2) * 0.08;
+  // In a staged shot the frame leans toward where the torch points.
+  const lookAhead = game.shotMode ? 150 : 0;
+  const aimX = game.shotMode ? Math.cos(game.player.aim) * lookAhead : 0;
+  const aimY = game.shotMode ? Math.sin(game.player.aim) * lookAhead : 0;
+  const targetX = game.player.x + aimX + (input.mouse.x - VIEW_W / 2) * 0.08;
+  const targetY = game.player.y + aimY + (input.mouse.y - VIEW_H / 2) * 0.08;
   if (!game.camera) game.camera = { x: targetX - VIEW_W / 2, y: targetY - VIEW_H / 2 };
   game.camera.x += (targetX - VIEW_W / 2 - game.camera.x) * Math.min(1, 6 * dt);
   game.camera.y += (targetY - VIEW_H / 2 - game.camera.y) * Math.min(1, 6 * dt);
@@ -161,38 +168,50 @@ function updateCamera(dt) {
 // The shot protocol: a staged, frozen scene instead of live play.
 if (shotParam) {
   const ok = applyShot(game, shotParam);
-  if (ok) started = true;
+  if (ok) {
+    started = true;
+    game.shotMode = true;   // staged frames keep their composed aim; the mouse never overrides it
+  }
 }
 
 let last = performance.now();
 function frame(now) {
-  const dt = Math.min(0.05, (now - last) / 1000);
-  last = now;
-  game.tNow += dt;
-  const live = started && (game.state === 'playing');
-
-  if (live) {
-    game.elapsed += dt;
-    const world01 = screenToWorldCoords(input.mouse.x, input.mouse.y);
-    input.aim = Math.atan2(world01.y - game.player.y, world01.x - game.player.x);
-    game.player.update(dt, input, game);
-    game.creature.update(dt, game);
-    game.pickups.update(dt, game.player, game);
-    game.hurtPulse = Math.max(0, game.hurtPulse - dt * 0.8);
-    // Sound that tracks the chase.
-    game.audio.creak(game.tNow);
-    game.audio.heartbeatFor(game.tNow, Math.hypot(game.creature.x - game.player.x, game.creature.y - game.player.y),
-      TUNING.heartbeatNear, TUNING.heartbeatFar);
-  }
-  updateCamera(live ? dt : 0.016);
-
-  game.renderer.drawFrame(ctx, game, game.tNow);
-  if (game.state === 'title') drawTitle(ctx, game.tNow);
-  else drawHud(ctx, game);
-  if (game.state === 'dead') drawDeath(ctx, game, game.tNow);
-  if (game.state === 'escaped') drawEscape(ctx, game);
-
+  window.__frames = (window.__frames || 0) + 1;
   requestAnimationFrame(frame);
+  try {
+    const dt = Math.min(0.05, (now - last) / 1000);
+    last = now;
+    game.tNow += dt;
+    const live = started && (game.state === 'playing');
+
+    updateCamera(live ? dt : 0.016);
+
+    if (live) {
+      game.elapsed += dt;
+      if (!game.shotMode) {
+        const world01 = screenToWorldCoords(input.mouse.x, input.mouse.y);
+        input.aim = Math.atan2(world01.y - game.player.y, world01.x - game.player.x);
+      } else {
+        input.aim = game.player.aim;   // the staged aim stands
+      }
+      game.player.update(dt, input, game);
+      if (!game.shotMode) game.creature.update(dt, game);   // staged frames keep their composed stalker
+      game.pickups.update(dt, game.player, game);
+      game.hurtPulse = Math.max(0, game.hurtPulse - dt * 0.8);
+      // Sound that tracks the chase.
+      game.audio.creak(game.tNow);
+      game.audio.heartbeatFor(game.tNow, Math.hypot(game.creature.x - game.player.x, game.creature.y - game.player.y),
+        TUNING.heartbeatNear, TUNING.heartbeatFar);
+    }
+
+    game.renderer.drawFrame(ctx, game, game.tNow);
+    if (game.state === 'title') drawTitle(ctx, game.tNow);
+    else drawHud(ctx, game);
+    if (game.state === 'dead') drawDeath(ctx, game, game.tNow);
+    if (game.state === 'escaped') drawEscape(ctx, game);
+  } catch (e) {
+    if (!window.__frameErr) window.__frameErr = e.message + ' :: ' + String(e.stack || '').split('\n')[1];
+  }
 }
 
 // Mouse to world without the camera getter dance.

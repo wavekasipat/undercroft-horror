@@ -21,7 +21,9 @@ export class Renderer {
 
   // One frame: static world slice, entities, darkness pass, warm beam wash, vignette, grain.
   drawFrame(ctx, game, tNow) {
-    const { player, creature, pickups, camera } = game;
+    const { player, creature, pickups } = game;
+    if (!game.camera) game.camera = { x: player.x - VIEW_W / 2, y: player.y - VIEW_H / 2 };
+    const camera = game.camera;
     const camX = Math.round(camera.x), camY = Math.round(camera.y);
 
     ctx.fillStyle = PALETTE.void;
@@ -33,6 +35,7 @@ export class Renderer {
     player.draw(ctx, camX, camY, tNow);
 
     this.drawDarkness(ctx, game, camX, camY, tNow);
+    creature.drawEyes(ctx, camX, camY, game);   // emissive: over the darkness, never under it
     drawVignette(ctx, game);
     drawGrain(ctx, this.grainTile, tNow);
   }
@@ -43,7 +46,7 @@ export class Renderer {
     const { player, creature, pickups } = game;
     lc.globalCompositeOperation = 'source-over';
     lc.clearRect(0, 0, VIEW_W, VIEW_H);
-    lc.fillStyle = 'rgba(2, 3, 6, 0.972)';
+    lc.fillStyle = 'rgba(10, 13, 22, 0.925)';
     lc.fillRect(0, 0, VIEW_W, VIEW_H);
     lc.globalCompositeOperation = 'destination-out';
 
@@ -71,8 +74,8 @@ export class Renderer {
     for (const glow of pickups.emissiveGlows(tNow)) {
       punchRadial(lc, glow.x - camX, glow.y - camY, glow.radius, glow.alpha);
     }
-    if (game.state === 'escaped' || game.breaker.powered) {
-      punchRadial(lc, game.breaker.x - camX, game.breaker.y - camY, 90, 0.5);
+    if (game.state === 'escaped' || game.pickups.breaker.powered) {
+      punchRadial(lc, game.pickups.breaker.x - camX, game.pickups.breaker.y - camY, 90, 0.5);
     }
 
     ctx.drawImage(this.lightCanvas, 0, 0);
@@ -88,8 +91,8 @@ export class Renderer {
       ctx.globalCompositeOperation = 'lighter';
       const wx = player.x - camX, wy = player.y - camY;
       const grad = ctx.createRadialGradient(wx, wy, 12, wx, wy, range);
-      grad.addColorStop(0, 'rgba(255, 190, 110, 0.20)');
-      grad.addColorStop(0.45, 'rgba(255, 165, 70, 0.10)');
+      grad.addColorStop(0, 'rgba(255, 190, 110, 0.30)');
+      grad.addColorStop(0.45, 'rgba(255, 165, 70, 0.16)');
       grad.addColorStop(1, 'rgba(120, 70, 20, 0)');
       ctx.fillStyle = grad;
       ctx.beginPath();
@@ -123,7 +126,7 @@ function punchRadial(lc, x, y, radius, alpha) {
 function punchCone(lc, x, y, aim, halfAngle, range) {
   const grad = lc.createRadialGradient(x, y, 8, x, y, range);
   grad.addColorStop(0, 'rgba(255, 255, 255, 1)');
-  grad.addColorStop(0.55, 'rgba(255, 255, 255, 0.85)');
+  grad.addColorStop(0.7, 'rgba(255, 255, 255, 0.9)');
   grad.addColorStop(1, 'rgba(255, 255, 255, 0)');
   lc.fillStyle = grad;
   lc.beginPath();

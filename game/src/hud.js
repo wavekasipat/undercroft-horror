@@ -40,12 +40,13 @@ export function drawHud(ctx, game) {
   ctx.fillText(fuseText, VIEW_W - 26, 38);
   ctx.font = '12px "Courier New", monospace';
   ctx.fillStyle = PALETTE.textDim;
-  ctx.fillText(breaker.powered ? 'POWER RESTORED - REACH THE HATCH' : breaker.fusesIn > 0 ? 'BREAKER HOLDS SOME FUSES' : 'FIND THE BREAKER, SOUTH WING', VIEW_W - 26, 58);
+  ctx.fillText(breaker.powered ? 'POWER RESTORED - REACH THE HATCH' : breaker.fusesIn > 0 ? 'BREAKER HOLDS SOME FUSES' : 'POWER THE BREAKER TO ESCAPE', VIEW_W - 26, 58);
 
   // Objective, top left.
   ctx.textAlign = 'left';
-  ctx.fillStyle = PALETTE.textDim;
-  ctx.fillText(breaker.powered ? 'ESCAPE' : 'RESTORE THE POWER', 26, 38);
+  ctx.fillStyle = PALETTE.text;
+  ctx.font = 'bold 14px "Courier New", monospace';
+  ctx.fillText(breaker.powered ? 'ESCAPE THROUGH THE HATCH' : 'RESTORE THE POWER', 26, 38);
 
   // Interaction prompt.
   const target = pickups.nearestInteractable(player);
