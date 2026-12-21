@@ -128,11 +128,13 @@ const SHOTS = {
       game.fusesCarried = 1;
       game.elapsed = 141;
       const open = openDistance(game.world, player.x, player.y, aim, 5.5 * TILE);
-      const stalkAngle = aim + 0.16;   // just off the line of sight: half-seen, not shown
-      creature.x = player.x + Math.cos(stalkAngle) * Math.max(open * 0.62, 84);
-      creature.y = player.y + Math.sin(stalkAngle) * Math.max(open * 0.62, 84);
+      const stalkAngle = aim + 0.20;   // just off the line of sight: half-seen, not shown
+      // Close enough that the courier's own glow catches the rim of it — the dark keeps the rest.
+      creature.x = player.x + Math.cos(stalkAngle) * Math.max(open * 0.34, 88);
+      creature.y = player.y + Math.sin(stalkAngle) * Math.max(open * 0.34, 88);
       creature.state = 'hunt';
       creature.blink = 2;   // eyes open for the frame
+      player.stagedSneak = true;   // holding breath: the whisper readout lives too
     },
   },
 
@@ -142,6 +144,7 @@ const SHOTS = {
     make(game) {
       game.player.hp = 0;
       game.elapsed = 213;
+      game.hurtPulse = 0.85;   // the last hit still stings the edge of the frame
     },
   },
 

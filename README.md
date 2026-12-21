@@ -12,6 +12,7 @@ battery is your life.
 
 - WASD move, mouse aims the torch, click/F toggles it, E interacts, Shift sneaks quietly, R restarts
 - Raycast torch shadows: corners really do hide what is around them
+- Dust motes drift through the beam; close in the dark, all you get of it is a rim
 - Procedural WebAudio: a drone, creaks, a heartbeat that quickens as it closes
 - No engine, no assets — every wall, silhouette and sound is written in this repository
 

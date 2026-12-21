@@ -168,15 +168,41 @@ export class Creature {
     return out;
   }
 
-  // The eyes themselves, bright dots drawn over the darkness so a stalk reads at any distance.
+  // Over the darkness: the eye glints, and — close enough for the courier's own glow to
+  // reach it — the bare rim of the thing. The dark gives up an edge, nothing more.
   drawEyes(ctx, camX, camY, game) {
     const lit = playerLit(this, game) &&
       hasLineOfSight(game.world.walls, this.x, this.y, game.player.x, game.player.y);
     if (lit) return;   // the full silhouette carries the eyes in the beam
+    const dist = Math.hypot(game.player.x - this.x, game.player.y - this.y);
+    if (dist < TUNING.ambientGlow * 2.3) this.drawRim(ctx, camX, camY, game.tNow);
     ctx.fillStyle = PALETTE.eye;
     for (const [ox, oy] of Creature.EYE_OFFSETS) {
       ctx.fillRect(this.x - camX + ox - 2, this.y - camY + oy - 2, 4, 4);
     }
+  }
+
+  // Rim-only silhouette drawn over the darkness sheet: the eye invents the rest.
+  drawRim(ctx, camX, camY, tNow) {
+    const swayPhase = this.sway(tNow * 1.7) - 0.5;
+    ctx.save();
+    ctx.translate(this.x - camX, this.y - camY);
+    ctx.scale(1.9, 1.9);
+    ctx.strokeStyle = 'rgba(201, 212, 221, 0.3)';
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.moveTo(-5, 8);
+    ctx.bezierCurveTo(-7 + swayPhase * 2, -4, -4 + swayPhase * 3, -14, -3, -20);
+    ctx.lineTo(3, -20);
+    ctx.bezierCurveTo(4 + swayPhase * 3, -14, 7 + swayPhase * 2, -4, 5, 8);
+    ctx.closePath();
+    ctx.stroke();
+    ctx.strokeStyle = 'rgba(201, 212, 221, 0.22)';
+    ctx.beginPath();
+    ctx.moveTo(-5, -10); ctx.lineTo(-9 + swayPhase * 2, 4);
+    ctx.moveTo(5, -10); ctx.lineTo(9 - swayPhase * 2, 4);
+    ctx.stroke();
+    ctx.restore();
   }
 
   draw(ctx, camX, camY, game, tNow) {

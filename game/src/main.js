@@ -77,7 +77,7 @@ const seed = seedParam ? (parseInt(seedParam, 10) || 7) : ((Math.random() * 1e9)
 const game = new Game(seed);
 game.state = 'title';
 window.__game = game;   // debugging handle; read-only in practice
-window.__mainLoaded = 'v3-camera-fix';
+window.__mainLoaded = 'v4-dust-and-rim';
 window.addEventListener('error', (e) => {
   (window.__errs = window.__errs || []).push(String(e.message) + ' @ ' + String(e.filename || '').split('/').pop() + ':' + e.lineno);
 });
@@ -174,6 +174,7 @@ if (shotParam) {
   if (ok) {
     started = true;
     game.shotMode = true;   // staged frames keep their composed aim; the mouse never overrides it
+    input.sneak = !!game.player.stagedSneak;   // a staged sneak stands (the whisper reads)
     // Start the camera already zoomed and centered on the courier, so frame one is composed.
     game.camera = {
       x: game.player.x - VIEW_W / 2,

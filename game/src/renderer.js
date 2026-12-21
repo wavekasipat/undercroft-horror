@@ -2,7 +2,7 @@
 
 import { TILE, MAP_W, MAP_H, VIEW_W, VIEW_H, PALETTE, TUNING } from './config.js';
 import { makeRng, makeNoise } from './rng.js';
-import { computeVisibility } from './visibility.js';
+import { computeVisibility, hasLineOfSight, inTorchCone } from './visibility.js';
 
 export class Renderer {
   constructor(world) {
@@ -38,6 +38,7 @@ export class Renderer {
     pickups.drawGlints(ctx, camX, camY, tNow, player);
     creature.draw(ctx, camX, camY, game, tNow);
     player.draw(ctx, camX, camY, tNow);
+    drawMotes(ctx, game, camX, camY, tNow);   // dust adrift in whatever light there is
     ctx.restore();
 
     this.drawDarkness(ctx, game, camX, camY, tNow);
@@ -145,6 +146,39 @@ function punchCone(lc, x, y, aim, halfAngle, range) {
   lc.arc(x, y, range, aim - halfAngle, aim + halfAngle);
   lc.closePath();
   lc.fill();
+}
+
+// Dust motes adrift in whatever light there is: inside the beam they catch the torch,
+// near the courier only their own faint glow reaches them. Deterministic drift, so a
+// staged frame photographs honestly.
+const MOTE_COUNT = 34;
+function drawMotes(ctx, game, camX, camY, tNow) {
+  const { player } = game;
+  const torch = player.torchOn && player.battery > 0;
+  const rng = makeRng(0xd057 ^ game.seed);
+  const glowR = TUNING.ambientGlow * 1.5;
+  for (let i = 0; i < MOTE_COUNT; i++) {
+    const drift = (tNow * 9 + i * 47) % 230;
+    let x, y, a;
+    if (torch) {
+      const ang = player.aim + (rng.next() - 0.5) * TUNING.torchHalfAngle * 1.5;
+      const r = TUNING.torchRange * (0.18 + 0.75 * rng.next());
+      x = player.x + Math.cos(ang) * r;
+      y = player.y + Math.sin(ang) * r + drift * 0.35 - 40;
+      if (!inTorchCone(player.x, player.y, player.aim, TUNING.torchHalfAngle, TUNING.torchRange, x, y)) continue;
+      if (!hasLineOfSight(game.world.walls, player.x, player.y, x, y)) continue;
+      a = 0.13 + 0.3 * (1 - r / TUNING.torchRange);
+    } else {
+      const ang = rng.next() * Math.PI * 2;
+      const r = glowR * (0.25 + 0.7 * rng.next());
+      x = player.x + Math.cos(ang) * r;
+      y = player.y + Math.sin(ang) * r + drift * 0.2 - 23;
+      a = 0.05 + 0.07 * (1 - r / glowR);
+    }
+    ctx.fillStyle = `rgba(255, 205, 140, ${a.toFixed(3)})`;
+    const s = 1.1 + rng.next() * 1.3;
+    ctx.fillRect(x - camX, y - camY, s, s);
+  }
 }
 
 // The static world — floor, walls, props — painted once per map.
